@@ -13,6 +13,7 @@ from bpy_extras.io_utils import ExportHelper, ImportHelper
 from . import conventions
 from . import analyse as an
 from . import align
+from . import prepare
 from . import colour
 from . import detoon
 from . import export
@@ -42,7 +43,7 @@ if _reloading:
         spring_preview.stop()
     except Exception:
         pass
-    _order = (conventions, an, rename, detoon, springs, align, tpose, contacts, colour, overlay, strip, tiles, anim_export, mixamo, export, spring_preview, cloth_bones, capture, water)
+    _order = (conventions, an, rename, detoon, springs, align, tpose, prepare, contacts, colour, overlay, strip, tiles, anim_export, mixamo, export, spring_preview, cloth_bones, capture, water)
     for _module in _order:
         importlib.reload(_module)
     # Every other file of it loaded (palette.py, dae.py…: imported where
@@ -92,6 +93,27 @@ class THEATERRIG_OT_align_bones(bpy.types.Operator):
             self.report({"ERROR"}, "No armature")
             return {"CANCELLED"}
         self.report({"INFO"}, f"Aligned {n} bone(s)")
+        return {"FINISHED"}
+
+
+class THEATERRIG_OT_prepare_all(bpy.types.Operator):
+    """Every Prepare step at once: Detoonify, Rename Bones, Rename Springs, deletes the
+    spring chains and bones that bend nothing (Mixamo bones kept), Align Bones, T-Pose.
+    Every model comes out the same. Undo with Ctrl+Z"""
+
+    bl_idname = "theater_rig.prepare_all"
+    bl_label = "Prepare All"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        arm, lines = prepare.prepare_all(context)
+        if arm is None:
+            self.report({"ERROR"}, "No armature")
+            return {"CANCELLED"}
+        bpy.ops.theater_rig.analyse()
+        text = bpy.data.texts.get(REPORT_TEXT) or bpy.data.texts.new(REPORT_TEXT)
+        text.write("\n\nPrepare All:\n" + "\n".join("  " + l for l in lines) + "\n")
+        self.report({"INFO"}, f"Prepared {arm.name}: " + "; ".join(lines))
         return {"FINISHED"}
 
 
@@ -991,6 +1013,7 @@ class THEATERRIG_PT_panel(bpy.types.Panel):
 
             body = section("prepare", "Prepare (in this order)", "TOOL_SETTINGS", closed=False)
             if body:
+                body.operator(THEATERRIG_OT_prepare_all.bl_idname, icon="CHECKMARK")
                 col = body.column(align=True)
                 col.operator(THEATERRIG_OT_detoonify.bl_idname, icon="SHADING_SOLID")
                 col.operator(THEATERRIG_OT_rename_mixamo.bl_idname, icon="BONE_DATA")
@@ -1141,6 +1164,7 @@ CLASSES = (
     THEATERRIG_OT_rename_mixamo,
     THEATERRIG_OT_rename_springs,
     THEATERRIG_OT_align_bones,
+    THEATERRIG_OT_prepare_all,
     THEATERRIG_OT_tpose,
     THEATERRIG_OT_import_mixamo,
     THEATERRIG_OT_convert_mixamo,

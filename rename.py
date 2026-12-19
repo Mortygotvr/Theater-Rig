@@ -15,10 +15,19 @@ def _vrm_bone_refs(arm):
     if ext is None:
         return []
     refs = []
+    # Each group once: the VRM data points back at itself (springs at their
+    # collider groups, groups at their colliders…), and walking every path
+    # took minutes on a big VRoid model, Blender frozen
+    seen = set()
 
     def walk(group, depth=0):
-        if group is None or depth > 8:
+        if group is None or depth > 8 or isinstance(group, bpy.types.ID):
+            # (an ID: an object or armature the data points at, not VRM data)
             return
+        key = group.as_pointer()
+        if key in seen:
+            return
+        seen.add(key)
         for prop in group.bl_rna.properties:
             pid = prop.identifier
             if pid in ("rna_type",):
